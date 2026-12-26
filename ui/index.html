@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MecDrive</title>
+<style>
+/* Grafite neutro, um só acento, tudo na grade de 4px. O único ponto com cor forte é o progresso do download. */
+:root{
+  --bg:#0F0F11;
+  --s1:rgba(255,255,255,.04);
+  --s2:rgba(255,255,255,.07);
+  --s3:rgba(255,255,255,.11);
+  --line:rgba(255,255,255,.08);
+  --text:#F2F2F3;
+  --text-2:rgba(242,242,243,.64);
+  --text-3:rgba(242,242,243,.40);
+  --accent:#0A66F0;
+  --accent-ink:#4D9BFF;
+  --green:#4CC38A;
+  --red:#E5645A;
+  --amber:#E2B54A;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --t1:.12s;
+  --t2:.2s;
+  --t3:.32s;
+  --font:"Segoe UI Variable Text","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;
+  -webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-user-select:none;color-scheme:dark}
+body{border:1px solid var(--line)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+input{font:inherit;color:var(--text);user-select:text;-webkit-user-select:text}
+.hide{display:none!important}
+.app{height:100%;display:flex;flex-direction:column}
+
+/* ---------- barra de título ---------- */
+.titlebar{position:relative;height:40px;flex:none;display:flex;align-items:center;padding-left:8px}
+.titlebar .drag{position:absolute;inset:0}
+.brand{position:relative;z-index:2;height:28px;padding:0 8px;border-radius:8px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;
+  transition:background var(--t1) var(--ease)}
+.brand:hover,.brand.open{background:var(--s2)}
+.brand .chev{width:10px;height:10px;color:var(--text-3);transition:transform var(--t2) var(--ease)}
+.brand.open .chev{transform:rotate(180deg)}
+.mark{width:16px;height:16px;border-radius:4px;background:var(--accent);display:grid;place-items:center;flex:none}
+.mark svg{width:10px;height:10px;color:#fff}
+.mark.big{width:40px;height:40px;border-radius:10px}
+.mark.big svg{width:24px;height:24px}
+.tb-space{flex:1}
+.upd{position:relative;z-index:2;height:24px;padding:0 8px;border-radius:8px;color:var(--green);font-size:12px;font-weight:500;margin-right:8px;
+  box-shadow:0 0 0 1px rgba(76,195,138,.35) inset;transition:background var(--t1) var(--ease)}
+.upd:hover{background:rgba(76,195,138,.12)}
+.upd:disabled{cursor:default}
+.upd span{position:relative}
+.upd.dl{min-width:112px;overflow:hidden;font-variant-numeric:tabular-nums;background:rgba(76,195,138,.08)}
+.upd.dl::before{content:'';position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:rgba(76,195,138,.34);transition:width .15s linear}
+.upd.ready{background:var(--green);color:#0b1a12}
+.upd.ready:hover{background:var(--green);filter:brightness(1.08)}
+.wctl{position:relative;z-index:2;display:flex;height:100%}
+.wctl button{width:44px;height:100%;display:grid;place-items:center;color:var(--text-2);transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.wctl button svg{width:10px;height:10px}
+.wctl button:hover{background:var(--s3);color:var(--text)}
+.wctl .w-close:hover{background:#C42B1C;color:#fff}
+
+/* menu do nome */
+.menu{position:fixed;left:8px;top:40px;z-index:30;width:232px;padding:4px;border-radius:12px;background:#1D1D20;
+  box-shadow:0 0 0 1px var(--line) inset,0 16px 40px rgba(0,0,0,.5);opacity:0;transform:translateY(-4px);pointer-events:none;
+  transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease)}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.menu button{width:100%;height:32px;padding:0 8px;border-radius:8px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);text-align:left;
+  transition:background var(--t1) var(--ease)}
+.menu button:hover{background:var(--s2)}
+.menu svg{width:16px;height:16px;color:var(--text-2);flex:none}
+.menu hr{border:0;height:1px;background:var(--line);margin:4px 8px}
+.menu .ver{height:28px;padding:0 8px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3);font-family:var(--mono)}
+
+/* locais de salvamento: etiquetas com o nome, dentro do quadro "Salvar em"; um clique troca o destino */
+.places{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px;box-shadow:0 1px 0 var(--line) inset}
+.places:empty{display:none}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.chips .ck{font-size:12px;color:var(--text-3);margin-right:4px}
+.chip{height:24px;max-width:100%;padding:0 8px;border-radius:6px;background:var(--s2);display:inline-flex;align-items:center;gap:4px;
+  font-size:12px;color:var(--text-2);white-space:nowrap;transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.chip:hover{background:var(--s3);color:var(--text)}
+.chip>b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.chip.cur{color:var(--accent-ink);box-shadow:0 0 0 1px rgba(77,155,255,.45) inset}
+.chip .cx{width:16px;height:16px;margin-right:-4px;border-radius:4px;display:none;place-items:center;color:var(--text-3)}
+.chip:hover .cx{display:grid}
+.chip .cx:hover{background:var(--s3);color:var(--text)}
+.chip .cx svg{width:10px;height:10px}
+.chip.add{background:none;color:var(--accent-ink);padding:0 4px}
+.chip.add:hover{background:var(--s2)}
+.chip.add svg{width:12px;height:12px}
+.chip.rec{background:none;box-shadow:0 0 0 1px var(--line) inset}
+.chip.rec:hover{background:var(--s2)}
+.pe{display:flex;align-items:center;gap:4px}
+.pe input{flex:1;min-width:0;height:24px;border-radius:6px;border:0;outline:0;background:var(--s2);color:var(--text);font:inherit;font-size:12px;padding:0 8px}
+.pe input:focus{box-shadow:0 0 0 1px var(--accent-ink) inset}
+.save-k em{font-style:normal;font-weight:500;color:var(--accent-ink);margin-left:4px}
+
+/* ---------- colunas ---------- */
+main{flex:1;display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;padding:4px 16px 16px;min-height:0}
+.left{display:flex;flex-direction:column;min-height:0;gap:12px}
+.left-scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.left-scroll::-webkit-scrollbar{width:0}
+.right{display:flex;flex-direction:column;min-height:0;min-width:0;gap:12px}
+
+.status{display:flex;align-items:center;gap:8px;height:24px;padding:0 4px;font-size:12px;color:var(--text-2);min-width:0;flex:none}
+.status span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--text-3);flex:none;transition:background var(--t2) var(--ease)}
+.dot.ok{background:var(--green)}
+.dot.run{background:var(--accent-ink)}
+.dot.wait{background:var(--amber)}
+.dot.err{background:var(--red)}
+
+/* ---------- grupos, linhas, campos ---------- */
+.label{font-size:12px;color:var(--text-3);padding:0 4px;margin-top:12px}
+.label:first-child{margin-top:0}
+.caption{font-size:12px;color:var(--text-3);line-height:1.5;padding:0 4px}
+.caption b{color:var(--text-2);font-weight:500}
+.group{background:var(--s1);border-radius:12px;box-shadow:0 0 0 1px var(--line) inset;overflow:hidden;flex:none}
+.row{display:flex;align-items:center;min-height:40px;padding:0 12px;gap:8px;position:relative}
+.row+.row,.path+.row{box-shadow:0 1px 0 var(--line) inset}
+.row label{font-size:13px;color:var(--text);flex:none}
+.row input[type=text],.row input[type=date]{flex:1;min-width:0;background:none;border:0;outline:0;font-size:13px;text-align:right;color:var(--text-2);padding:8px 0}
+.row input:focus{color:var(--text)}
+.row input::placeholder{color:var(--text-3)}
+.row input[type=date]{flex:none;margin-left:auto;font-variant-numeric:tabular-nums}
+.link-row input{text-align:left!important}
+.mini{height:24px;padding:0 8px;border-radius:6px;background:var(--s2);font-size:12px;font-weight:500;color:var(--text);flex:none;
+  transition:background var(--t1) var(--ease)}
+.mini:hover{background:var(--s3)}
+.mini[disabled]{opacity:.4;pointer-events:none}
+.path{padding:12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--text-2);overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.path b{color:var(--text);font-weight:500}
+.path .new{color:var(--green)}
+.tag{display:block;margin-top:4px;font-family:var(--font);font-size:12px;color:var(--green)}
+.tag.old,.tag.custom{color:var(--text-3)}
+
+.switch{width:36px;height:20px;border-radius:10px;background:var(--s3);position:relative;flex:none;margin-left:auto;transition:background var(--t2) var(--ease)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform var(--t2) var(--ease)}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+
+.stepper{margin-left:auto;display:flex;align-items:center;background:var(--s2);border-radius:8px;overflow:hidden;flex:none}
+.stepper button{width:28px;height:28px;font-size:16px;color:var(--text-2);transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.stepper button:hover{background:var(--s3);color:var(--text)}
+.stepper span{min-width:24px;text-align:center;font-size:12px;font-family:var(--mono);color:var(--text)}
+#zCtl{cursor:ns-resize}
+#zCtl span{width:44px}
+
+.disc{display:flex;align-items:center;gap:8px;height:28px;font-size:13px;color:var(--text-2);padding:0 4px;margin-top:8px;align-self:flex-start;transition:color var(--t1) var(--ease)}
+.disc:hover{color:var(--text)}
+.disc svg{width:10px;height:10px;transition:transform var(--t2) var(--ease)}
+.disc.open svg{transform:rotate(90deg)}
+.adv{display:none;flex-direction:column;gap:8px}
+.adv.open{display:flex}
+
+.btn{height:40px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;font-size:14px;display:flex;flex:none;
+  align-items:center;justify-content:center;gap:8px;padding:0 16px;transition:background var(--t1) var(--ease),transform var(--t1) var(--ease),opacity var(--t1) var(--ease)}
+.btn:hover{background:#2B7CF5}
+.btn:active{transform:scale(.985)}
+.btn.ghost{background:var(--s2);color:var(--text);font-weight:500}
+.btn.ghost:hover{background:var(--s3)}
+.btn.small{height:32px;border-radius:8px;font-size:13px}
+.btn.danger{color:var(--red)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.btn svg{width:16px;height:16px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:rot .8s linear infinite;display:none;flex:none}
+.busy .spin{display:block}
+@keyframes rot{to{transform:rotate(360deg)}}
+.locked .lockable{opacity:.45;pointer-events:none}
+.actions{display:flex;flex-direction:column;gap:8px;flex:none}
+
+/* ---------- lista ---------- */
+.card{background:var(--s1);border-radius:16px;box-shadow:0 0 0 1px var(--line) inset}
+.tree-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.tree-head{display:flex;align-items:center;gap:12px;height:60px;padding:0 12px 0 16px;flex:none;box-shadow:0 -1px 0 var(--line) inset}
+.tree-head .t{flex:1;min-width:0}
+.tree-head .n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree-head .s{font-size:12px;line-height:15px;color:var(--text-2);margin-top:2px;font-variant-numeric:tabular-nums;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.tree{flex:1;min-height:0;overflow:auto;padding:8px}
+.tree::-webkit-scrollbar{width:12px}
+.tree::-webkit-scrollbar-thumb{background:var(--s3);border-radius:6px;border:4px solid transparent;background-clip:content-box}
+.trow{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;font-size:13px;position:relative;transition:background var(--t1) var(--ease)}
+.trow:hover{background:var(--s1)}
+.trow.off .nm,.trow.off .sz,.trow.off .fic{opacity:.4}
+.chev{width:16px;height:16px;display:grid;place-items:center;color:var(--text-3);flex:none}
+.chev svg{width:10px;height:10px;transition:transform var(--t2) var(--ease)}
+.chev.open svg{transform:rotate(90deg)}
+.chev.none{visibility:hidden}
+.cb{width:16px;height:16px;border-radius:4px;flex:none;display:grid;place-items:center;position:relative;box-shadow:0 0 0 1px var(--text-3) inset;
+  transition:background var(--t1) var(--ease),box-shadow var(--t1) var(--ease)}
+.cb svg{position:absolute;width:12px;height:12px;opacity:0;color:#fff}
+.cb.on,.cb.mix{background:var(--accent);box-shadow:none}
+.cb.on .ck{opacity:1}.cb.mix .ds{opacity:1}
+.fic{width:16px;height:16px;flex:none;color:var(--text-3)}
+.nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow.dir .nm{font-weight:500}
+.trow.dir .stt{width:auto}
+.trow.link .nm{font-weight:600}
+.lgrp{--lc:var(--text-3);position:relative;border-radius:12px;padding:4px 4px 4px 12px;
+  background:color-mix(in srgb,var(--lc) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--lc) 30%,transparent) inset}
+.lgrp::before{content:'';position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--lc)}
+.lgrp.solto{background:none;box-shadow:0 0 0 1px var(--line) inset}
+.lgrp+.lgrp{margin-top:12px}
+.lgrp>.trow.link{background:color-mix(in srgb,var(--lc) 14%,transparent);margin-bottom:4px}
+.lgrp>.trow.link:hover{background:color-mix(in srgb,var(--lc) 20%,transparent)}
+.lno{width:18px;height:18px;flex:none;border-radius:6px;background:var(--lc);color:#0c0d0f;font-size:11px;font-weight:600;
+  display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.th .lno{width:24px;height:24px;font-size:13px;border-radius:7px}
+/* pastas novas e mover vídeos */
+.trow.picked{background:rgba(77,155,255,.12)}
+.trow.picked:hover{background:rgba(77,155,255,.16)}
+.trow.drop{box-shadow:0 0 0 1px var(--accent-ink) inset;background:rgba(77,155,255,.10)}
+.trow[data-drag]{cursor:grab}
+.dragging,.dragging *{cursor:grabbing!important}
+.dghost{position:fixed;left:0;top:0;z-index:40;pointer-events:none;height:24px;padding:0 8px;border-radius:6px;display:flex;align-items:center;
+  background:#1D1D20;box-shadow:0 0 0 1px var(--accent-ink) inset,0 8px 24px rgba(0,0,0,.5);font-size:12px;color:var(--text);white-space:nowrap}
+.tree.drop{box-shadow:0 0 0 1px var(--accent-ink) inset}
+.nv{margin-left:8px;font-size:11px;font-weight:500;color:var(--accent-ink)}
+.nv.nr{color:var(--text-3)}
+.cb.ghost{visibility:hidden}
+.trow.inner .nm{color:var(--text-2)}
+.hb.mv:hover{color:var(--accent-ink)}
+.mvmenu{width:280px;max-height:min(420px,calc(100vh - 80px));overflow:auto}
+.mvmenu .mk{font-size:12px;color:var(--text-3);padding:8px 8px 4px}
+.mvmenu button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mvmenu button.cur{color:var(--accent-ink)}
+.ctxmenu{width:240px}
+.pth{color:var(--text-3);font-weight:400;margin-left:8px}
+.sz{width:72px;text-align:right;color:var(--text-2);font-size:12px;font-family:var(--mono);flex:none}
+.stt{width:200px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stt:empty{display:none}
+.stt:not(.active){width:auto} /* só a barra de progresso precisa da coluna larga: o resto deixa espaço para o nome */
+.stt .mb{width:64px;height:4px;border-radius:2px;background:var(--s3);overflow:hidden;flex:none}
+.stt .mb i{display:block;height:100%;background:var(--accent-ink);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .9s linear}
+.stt.done{color:var(--green)}.stt.exists{color:var(--text-2)}.stt.conflict{color:var(--amber)}.stt.error{color:var(--red)}.stt.active{color:var(--text-2)}
+.stt svg{width:12px;height:12px}
+.stt .rs{color:var(--text-2);margin-left:-4px}
+.stt .rs:hover{color:var(--accent-ink)}
+.stt .rs svg{width:14px;height:14px}
+.rv{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text-2);flex:none;transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.rv:hover{background:var(--s3);color:var(--text)}
+.rv svg{width:16px;height:16px}
+/* salvar em, rodapé da lista, navegar por pastas, renomear */
+.save-row{align-items:center;padding-top:8px;padding-bottom:8px;gap:8px}
+.save-t{flex:1;min-width:0}
+.save-k{font-size:13px;font-weight:600}
+.save-row .path{padding:4px 0 0}
+.link-btn{font-size:13px;font-weight:500;color:var(--accent-ink);padding:4px;border-radius:6px;flex:none;transition:color var(--t1) var(--ease)}
+.link-btn:hover{color:var(--text)}
+.tree-foot{display:flex;align-items:center;gap:8px;height:36px;padding:0 16px;flex:none;box-shadow:0 1px 0 var(--line) inset;font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.tree-foot svg{width:16px;height:16px;color:var(--text-3);flex:none}
+.tree-foot b{color:var(--text);font-weight:500}
+.tree-foot i{font-style:normal;color:var(--text-3);margin:0 8px}
+.tree-foot .bad{color:var(--red);font-weight:500}
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 8px 12px;font-size:13px}
+.crumbs button{height:24px;padding:0 8px;border-radius:6px;color:var(--text-2);transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.crumbs button:hover{background:var(--s2);color:var(--text)}
+.crumbs button.cur{color:var(--text);font-weight:500}
+.crumbs i{font-style:normal;color:var(--text-3)}
+.nothing{padding:32px;text-align:center;color:var(--text-3);font-size:13px}
+.hb{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text-3);flex:none;opacity:0;transition:opacity var(--t1) var(--ease),background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.hb svg{width:14px;height:14px}
+.trow:hover .hb,.tile:hover .hb,.hb:focus-visible{opacity:1}
+.hb:hover{background:var(--s3);color:var(--text)}
+.hb.lx svg{width:10px;height:10px}
+/* abrir e copiar ficam sempre à vista, discretos; acendem com o mouse em cima da linha */
+.hb.web,.hb.cp{opacity:.5}
+.hb.web:hover,.hb.cp:hover{color:var(--accent-ink)}
+.hb.lx:hover{color:var(--red)}
+.th .tha{position:absolute;top:4px;right:4px;display:flex;gap:2px}
+[data-ren]{cursor:text;border-radius:4px;transition:background var(--t1) var(--ease)}
+[data-ren]:hover{background:var(--s3);box-shadow:0 0 0 2px var(--s3)}
+.row select{margin-left:auto;min-width:0;max-width:100%;flex:0 1 auto;text-overflow:ellipsis;height:28px;padding:0 8px;border-radius:8px;border:0;background:var(--s2);color:var(--text);font:inherit;font-size:13px;outline:0}
+.row select option{background:#1D1D20}
+#encBox:not(.on) .enc-on{display:none}
+/* predefinição do Mec Encoder na linha do vídeo (e da pasta, para todos de dentro) */
+.psel{height:24px;max-width:96px;padding:0 4px;border-radius:6px;border:0;outline:0;background:var(--s2);color:var(--text-2);font:inherit;font-size:12px;flex:none;cursor:pointer;
+  transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.psel:hover{background:var(--s3);color:var(--text)}
+.psel.set{color:var(--accent-ink)}
+.psel option{background:#1D1D20;color:var(--text)}
+.psel:focus-visible{outline:2px solid var(--accent-ink);outline-offset:1px}
+.tile .psel{max-width:100%;margin-top:4px}
+.rn{width:100%;height:24px;padding:0 8px;border-radius:6px;border:0;outline:1px solid var(--accent-ink);background:rgba(0,0,0,.4);font:inherit;font-weight:400;color:var(--text)}
+.nm:has(.rn){overflow:visible}
+[data-name]:has(.rn){display:block;flex:1}
+.tile[data-enter] .th .fic{color:var(--text-2)}
+.pill-btn{height:28px;padding:0 12px;border-radius:8px;background:var(--s2);font-size:12px;font-weight:500;color:var(--text-2);flex:none;transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.pill-btn:hover{background:var(--s3);color:var(--text)}
+.vseg{display:flex;background:var(--s2);border-radius:8px;padding:2px;flex:none}
+.vseg button{width:28px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text-3);transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.vseg button svg{width:16px;height:16px}
+.vseg button:hover{color:var(--text)}
+.vseg button.active{background:var(--s3);color:var(--text)}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;padding:4px 8px 12px 32px}
+.tiles.flat{padding-left:8px}
+.tile{background:var(--s1);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px;cursor:pointer;min-width:0;box-shadow:0 0 0 1px var(--line) inset;
+  transition:background var(--t1) var(--ease)}
+.tile:hover{background:var(--s2)}
+.tile.off>*:not(.th),.tile.off .fic{opacity:.4}
+.th{height:64px;border-radius:4px;background:var(--s1);display:grid;place-items:center;position:relative;margin-bottom:4px}
+.th .fic{width:24px;height:24px}
+.th .cb{position:absolute;top:8px;left:8px}
+.tn{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts{font-size:12px;color:var(--text-2);font-family:var(--mono)}
+.tile .stt{width:auto;justify-content:flex-start;min-height:16px}
+.tile .stt .mb{flex:1;width:auto;order:2}
+
+#tree{view-transition-name:tree}
+::view-transition-old(tree),::view-transition-new(tree){animation-duration:.32s;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+::view-transition-old(tree){animation-name:vt-out}
+::view-transition-new(tree){animation-name:vt-in}
+@keyframes vt-out{to{opacity:0}}
+@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}
+
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text-3);text-align:center;padding:32px}
+.empty svg{width:40px;height:40px;margin-bottom:8px}
+.empty h3{margin:0;font-size:16px;font-weight:600;color:var(--text)}
+.empty p{margin:0;font-size:13px;line-height:1.5;max-width:360px;color:var(--text-2)}
+.big-spin{width:24px;height:24px;border-radius:50%;border:2px solid var(--s3);border-top-color:var(--accent-ink);animation:rot .8s linear infinite;margin-bottom:8px}
+
+/* ---------- progresso: o único ponto com cor forte ---------- */
+.prog{padding:16px;flex:none;display:none;flex-direction:column;gap:12px}
+.prog.show{display:flex}
+.prog-top{display:flex;align-items:baseline;gap:12px}
+.pct{font-family:var(--mono);font-size:40px;font-weight:400;line-height:1;letter-spacing:-1px}
+.pct small{font-size:16px;color:var(--text-2);letter-spacing:0;margin-left:4px}
+.prog-title{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
+.bar{height:8px;border-radius:4px;background:var(--s3);overflow:hidden}
+.bar i{display:block;height:100%;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .9s linear,background var(--t3) var(--ease);background:var(--accent-ink)}
+.st-paused .bar i{background:var(--amber)}
+.st-done .bar i{background:var(--green)}
+.st-error .bar i{background:var(--red)}
+.stats{display:grid;grid-template-columns:1.2fr 1fr 1.4fr .8fr;gap:16px;padding-top:4px}
+.stat{min-width:0}
+.stat .k{font-size:12px;color:var(--text-3)}
+.stat .v{font-family:var(--mono);font-size:14px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{font-size:12px;color:var(--amber);line-height:1.5}
+.note.err{color:var(--red)}
+
+/* ---------- folhas ---------- */
+.backdrop{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity var(--t3) var(--ease)}
+.sheet{position:fixed;left:50%;top:50%;width:min(520px,calc(100% - 48px));max-height:calc(100% - 96px);z-index:21;background:#19191C;border-radius:16px;
+  box-shadow:0 0 0 1px var(--line) inset,0 24px 64px rgba(0,0,0,.55);transform:translate(-50%,-48%);opacity:0;pointer-events:none;
+  transition:transform var(--t2) var(--ease),opacity var(--t2) var(--ease);display:flex;flex-direction:column}
+.sheet.open{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+.sheet-on .backdrop{opacity:1;pointer-events:auto}
+.sheet-head{display:flex;align-items:center;height:56px;padding:0 16px 0 20px;flex:none}
+.sheet-head h2{margin:0;font-size:16px;font-weight:600;flex:1}
+.sheet-body{flex:1;overflow:auto;padding:0 20px 24px;display:flex;flex-direction:column;gap:8px}
+.sheet-body::-webkit-scrollbar{width:0}
+.about{display:flex;align-items:center;gap:12px;padding:4px 4px 8px}
+.about .nm2{font-size:16px;font-weight:600}
+.about .vr{font-size:12px;color:var(--text-2);font-family:var(--mono);margin-top:4px}
+.credit{font-size:12px;color:var(--text-3);text-align:center;margin-top:16px;font-family:var(--mono)}
+.h-row{cursor:pointer;min-height:60px;padding:12px;align-items:flex-start;flex-direction:column;gap:4px;transition:background var(--t1) var(--ease)}
+.h-row:hover{background:var(--s1)}
+.h-row .n{font-size:13px;font-weight:500;display:flex;gap:8px;align-items:center;width:100%}
+.h-row .n span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-row .n em{font-style:normal;font-size:12px;font-weight:400;color:var(--text-3);flex:none}
+.h-row .d{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow-wrap:anywhere;line-height:1.5}
+.h-row .l{display:flex;align-items:center;gap:4px;height:24px;margin:0 -4px;padding:0 4px;border-radius:6px;font-size:12px;color:var(--text-3);max-width:calc(100% + 8px);
+  transition:background var(--t1) var(--ease),color var(--t1) var(--ease)}
+.h-row .l span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-row .l svg{width:12px;height:12px;flex:none}
+.h-row .l:hover{background:var(--s2);color:var(--accent-ink)}
+
+.toast{position:fixed;left:50%;top:48px;z-index:60;transform:translate(-50%,-8px);opacity:0;background:#26262A;padding:8px 16px;border-radius:8px;font-size:13px;
+  box-shadow:0 0 0 1px var(--line) inset,0 8px 24px rgba(0,0,0,.45);white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;
+  transition:transform var(--t2) var(--ease),opacity var(--t2) var(--ease);pointer-events:none}
+.toast.show{transform:translate(-50%,0);opacity:1}
+
+.alert-bg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity var(--t2) var(--ease)}
+.alert{position:fixed;left:50%;top:50%;z-index:51;width:360px;transform:translate(-50%,-48%);opacity:0;pointer-events:none;background:#1D1D20;border-radius:16px;padding:20px;
+  box-shadow:0 0 0 1px var(--line) inset,0 24px 64px rgba(0,0,0,.55);transition:transform var(--t2) var(--ease),opacity var(--t2) var(--ease)}
+.alert-open .alert-bg{opacity:1;pointer-events:auto}
+.alert-open .alert{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+.alert h3{margin:0 0 8px;font-size:15px;font-weight:600}
+.alert p{margin:0 0 16px;font-size:13px;color:var(--text-2);line-height:1.5}
+.alert .list{margin:0 0 16px;max-height:144px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--text-2);
+  background:rgba(0,0,0,.3);border-radius:8px;padding:8px 12px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.alert .list:empty{display:none}
+.alert-btns{display:flex;justify-content:flex-end;gap:8px}
+.alert-btns button{height:32px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;background:var(--s2);transition:background var(--t1) var(--ease)}
+.alert-btns button:hover{background:var(--s3)}
+.alert-btns button.bold{background:var(--accent);color:#fff}
+.alert-btns button.bold:hover{background:#2B7CF5}
+.alert-btns button.red{color:var(--red)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="titlebar">
+    <div class="drag" data-tauri-drag-region></div>
+    <button class="brand" id="bMenu" title="MecDrive menu" data-i18n-title="h_menuTitle">
+      <span class="mark"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 1.5v4.5M3 4.2L5 6.2l2-2M2.5 8.5h5"/></svg></span>
+      MecDrive
+      <svg class="chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.500L5 6.500l3-3"/></svg>
+    </button>
+    <div class="tb-space"></div>
+    <button class="upd hide" id="bUpdate" title="Download and install the new version" data-i18n-title="h_updateTitle"><span id="updTxt" data-i18n="h_update">Update</span></button>
+    <div class="wctl">
+      <button id="bMin" title="Minimize" data-i18n-title="h_minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button id="bMax" title="Maximize" data-i18n-title="h_maximize"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button id="bClose" class="w-close" title="Close" data-i18n-title="h_close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1"/></svg></button>
+    </div>
+  </div>
+
+  <div class="menu" id="menu">
+    <button id="bSettings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 4.500h6M11.500 4.500h2M2.500 11.500h2M7.500 11.500h6"/><circle cx="10" cy="4.500" r="1.500"/><circle cx="6" cy="11.500" r="1.500"/></svg><span data-i18n="h_settingsMenu">Settings…</span></button>
+    <button id="bHistory"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 8a5.500 5.500 0 1 0 1.800-4.100"/><path d="M2.500 2.500v2.500h2.500"/><path d="M8 5.200V8l1.800 1.200"/></svg><span data-i18n="h_history">History</span></button>
+    <button id="mCheck"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.500v7.500M5 7.200l3 3 3-3M3 13.500h10"/></svg><span data-i18n="h_checkUpdates">Check for updates</span></button>
+    <hr>
+    <button id="bAbout"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.500"/><path d="M8 7.500v3.200M8 5.300v.01"/></svg><span data-i18n="h_about">About</span></button>
+    <div class="ver" id="mVer" data-i18n="h_version">Version</div>
+  </div>
+
+
+  <main>
+    <!-- ================= esquerda ================= -->
+    <div class="left" id="left">
+      <div class="status"><span class="dot wait" id="dot"></span><span id="statusTxt" data-i18n="h_starting">Starting…</span></div>
+
+      <div class="left-scroll">
+        <div id="loginBox" class="hide" style="display:flex;flex-direction:column;gap:8px">
+          <div class="caption" data-i18n-html="h_loginCaption">rclone needs a Google account to read Drive, even for public folders. You sign in only once, in your browser, with <b>read-only</b> access. The token stays in the app folder.</div>
+          <button class="btn" id="bLogin"><span class="spin"></span><span id="bLoginTxt" data-i18n="h_signInGoogle">Sign in with Google</span></button>
+          <button class="btn ghost small hide" id="bLoginCancel" data-i18n="h_cancelSignIn">Cancel sign-in</button>
+        </div>
+
+        <div class="label lockable" data-i18n="h_driveLinks">Drive links</div>
+        <div class="group lockable">
+          <div class="row link-row">
+            <input type="text" id="iLink" placeholder="Paste one or more links" data-i18n-ph="h_linkPh" spellcheck="false" autocomplete="off">
+            <button class="mini" id="bRead" data-i18n="h_add">Add</button>
+          </div>
+        </div>
+
+        <div class="group lockable" style="margin-top:12px">
+          <div class="row save-row">
+            <div class="save-t"><div class="save-k" id="destK" data-i18n="h_saveTo">Save to</div><div class="path" id="destPath">…</div></div>
+            <button class="rv" id="bOpenDest" title="Open this folder in Explorer" data-i18n-title="h_openDestTitle"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a1.5 1.5 0 0 1 1.5-1.5h2.3l1.4 1.7h5.3A1.5 1.5 0 0 1 14 6.7v4.8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg></button>
+            <button class="link-btn" id="bPick" data-i18n="h_change">Change</button>
+          </div>
+          <div class="places" id="places"></div>
+        </div>
+
+        <div class="group hide" id="encBox">
+          <div class="row"><label title="Each video goes to Mec Encoder as soon as it finishes downloading" data-i18n-title="h_encTitle" data-i18n="h_enc">Send videos to Mec Encoder</label><button class="switch" id="swEnc" aria-label="Send videos to Mec Encoder" data-i18n-aria="h_enc"></button></div>
+          <div class="row enc-on"><label data-i18n="h_encWhen">When a video arrives</label><select id="selEncMode"><option value="queue" data-i18n="h_encQueue">Only add to the queue</option><option value="auto" data-i18n="h_encAuto">Convert right away</option></select></div>
+          <div class="row enc-on"><label title="Each video can have its own: pick it on the video's row" data-i18n-title="h_encPresetTitle" data-i18n="h_encPreset">Default preset</label><select id="selEnc"></select></div>
+        </div>
+
+        <button class="disc lockable" id="bAdv"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 1.500L7 5 3.500 8.500"/></svg><span data-i18n="h_advanced">Advanced options</span></button>
+        <div class="adv lockable" id="adv">
+          <div class="group">
+            <div class="row"><label data-i18n="h_sub">Subfolder in the destination</label><input type="text" id="iSub" placeholder="None" data-i18n-ph="h_noneF" spellcheck="false"></div>
+            <div class="row"><label title="Goes inside each link's folder, around its contents" data-i18n-title="h_innerTitle" data-i18n="h_inner">Subfolder inside the root</label><input type="text" id="iInner" placeholder="None" data-i18n-ph="h_noneF" spellcheck="false"></div>
+            <div class="row"><label data-i18n="h_prefix">Prefix</label><input type="text" id="iPre" placeholder="None" data-i18n-ph="h_noneM" spellcheck="false"></div>
+            <div class="row"><label data-i18n="h_suffix">Suffix</label><input type="text" id="iSuf" placeholder="None" data-i18n-ph="h_noneM" spellcheck="false"></div>
+          </div>
+          <div class="caption" id="preview" data-i18n="h_suffixNote">The suffix goes before the extension</div>
+          <div class="group">
+            <div class="row"><label data-i18n="h_keepRoot">Keep the link's root folder</label><button class="switch on" id="swRoot" aria-label="Keep the link's root folder" data-i18n-aria="h_keepRoot"></button></div>
+            <div class="row"><label data-i18n="h_openAfter">Open the folder when done</label><button class="switch" id="swOpen" aria-label="Open the folder when done" data-i18n-aria="h_openAfter"></button></div>
+            <div class="row"><label data-i18n="h_transfers">Simultaneous downloads</label>
+              <div class="stepper"><button id="bLess">−</button><span id="nTransfers">4</span><button id="bMore">+</button></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="bGo" disabled>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.500v7.500M5 7.200l3 3 3-3M3 13.500h10"/></svg>
+          <span id="bGoTxt" data-i18n="h_download">Download</span></button>
+        <div class="btns hide" id="runBtns">
+          <button class="btn ghost" id="bPause" data-i18n="h_pause">Pause</button>
+          <button class="btn ghost danger" id="bCancel" data-i18n="h_cancel">Cancel</button>
+        </div>
+        <div class="btns hide" id="doneBtns">
+          <button class="btn" id="bOpen" data-i18n="h_openFolder">Open folder</button>
+          <button class="btn ghost" id="bNew" data-i18n="h_newDownload">New download</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= direita ================= -->
+    <div class="right">
+      <div class="card tree-card">
+        <div class="tree-head hide" id="treeHead">
+          <button class="cb on" id="cbAll" title="Select or unselect all" data-i18n-title="h_allTitle"><svg class="ck" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 6.200l2.400 2.400 4.600-5"/></svg><svg class="ds" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h6"/></svg></button>
+          <div class="t"><div class="n" id="treeName"></div><div class="s" id="treeSum"></div></div>
+          <button class="pill-btn hide" id="bNewDir" title="Creates a folder; then drag videos or the folder itself wherever you want" data-i18n-title="h_newDirTitle" data-i18n="h_newDir">New folder</button>
+          <button class="pill-btn hide" id="bClear" title="Removes the files already downloaded from the list. Nothing is deleted from disk." data-i18n-title="h_clearTitle" data-i18n="h_clear">Clear downloaded</button>
+          <button class="pill-btn hide" id="bClearAll" title="Removes all links from the list. Nothing is deleted from disk, and Ctrl+Z brings them back." data-i18n-title="h_clearAllTitle" data-i18n="h_clearAll">Clear list</button>
+          <div class="vseg" id="vSeg">
+            <button data-v="details" title="Details (tree)" data-i18n-title="h_viewDetails"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.500h5M5 8h9M5 12.500h9M2 8h.01M2 12.500h.01"/></svg></button>
+            <button data-v="list" title="List" data-i18n-title="h_viewList"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.500 4h11M2.500 8h11M2.500 12h11"/></svg></button>
+            <button data-v="browse" title="Browse folders, like in Drive" data-i18n-title="h_viewBrowse"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a1.5 1.5 0 0 1 1.5-1.5h2.3l1.4 1.7h5.3A1.5 1.5 0 0 1 14 6.7v4.8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg></button>
+            <button data-v="grid" title="Grid" data-i18n-title="h_viewGrid"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg></button>
+          </div>
+          <div class="stepper" id="zCtl" title="Item size: scroll the mouse wheel here (or Ctrl + wheel over the list)" data-i18n-title="h_zoomTitle"><button id="zOut" title="Smaller" data-i18n-title="h_zoomOut">−</button><span id="zLbl">100%</span><button id="zIn" title="Larger" data-i18n-title="h_zoomIn">+</button></div>
+        </div>
+        <div class="tree hide" id="tree"></div>
+        <div class="empty" id="empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.500v5M9.800 13.400l2.200 2.200 2.200-2.200"/></svg>
+          <h3 id="emptyT" data-i18n="h_emptyT">Paste one or more Google Drive links</h3>
+          <p id="emptyP" data-i18n="h_emptyP">The folder tree shows up here with sizes, so you can choose what to download. Names and subfolders stay exactly as they are in Drive.</p>
+        </div>
+        <div class="tree-foot"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="12" height="4.500" rx="1.500"/><path d="M3.500 9l1.500-5h6l1.500 5M11.500 11.300h.01"/></svg><span id="freeTxt"></span></div>
+      </div>
+
+      <div class="card prog" id="prog">
+        <div class="prog-top">
+          <div class="pct"><span id="pPct">0</span><small>%</small></div>
+          <div class="prog-title" id="pTitle"></div>
+        </div>
+        <div class="bar"><i id="pBar"></i></div>
+        <div class="stats">
+          <div class="stat"><div class="k" data-i18n="h_speed">Speed</div><div class="v" id="pSpeed">—</div></div>
+          <div class="stat"><div class="k" id="pEtaK" data-i18n="h_timeLeft">Time left</div><div class="v" id="pEta">—</div></div>
+          <div class="stat"><div class="k" data-i18n="h_size">Size</div><div class="v" id="pBytes">—</div></div>
+          <div class="stat"><div class="k" data-i18n="h_files">Files</div><div class="v" id="pFiles">—</div></div>
+        </div>
+        <div class="note hide" id="pNote"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+
+<!-- histórico -->
+<div class="sheet" id="shHistory">
+  <div class="sheet-head"><h2 data-i18n="h_history">History</h2><button class="mini" data-close data-i18n="h_close">Close</button></div>
+  <div class="sheet-body">
+    <div class="group" id="hList"></div>
+    <div class="caption" data-i18n="h_historyCaption">Click an item to load its links again with the same destination. Anything already downloaded is skipped.</div>
+  </div>
+</div>
+
+<div class="menu mvmenu" id="moveMenu"></div>
+<div class="menu ctxmenu" id="ctxMenu"></div>
+
+<!-- configurações -->
+<div class="sheet" id="shSettings">
+  <div class="sheet-head"><h2 data-i18n="h_settings">Settings</h2><button class="mini" data-close data-i18n="h_close">Close</button></div>
+  <div class="sheet-body">
+    <div class="label" data-i18n="h_langLabel">Language</div>
+    <div class="group">
+      <div class="row"><label data-i18n="h_langRow">App language</label><select id="selLang"></select></div>
+    </div>
+    <div class="label" style="margin-top:16px" data-i18n="h_googleAccount">Google account</div>
+    <div class="group">
+      <div class="row"><label data-i18n="h_account">Account</label><input type="text" id="accEmail" readonly placeholder="Not signed in" data-i18n-ph="h_noLogin"><button class="mini" id="bAcc" data-i18n="h_signIn">Sign in</button></div>
+    </div>
+    <div class="caption"><span data-i18n="h_tokenAt">Read-only access. The token is stored in</span> <b id="confPath"></b></div>
+    <button class="btn ghost small" id="bAppDir" style="margin-top:8px" data-i18n="h_appDir">Open app folder</button>
+  </div>
+</div>
+
+<!-- sobre -->
+<div class="sheet" id="shAbout">
+  <div class="sheet-head"><h2 data-i18n="h_about">About</h2><button class="mini" data-close data-i18n="h_close">Close</button></div>
+  <div class="sheet-body">
+    <div class="about">
+      <span class="mark big"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 1.5v4.5M3 4.2L5 6.2l2-2M2.5 8.5h5"/></svg></span>
+      <div><div class="nm2">MecDrive</div><div class="vr" id="verTxt" data-i18n="h_version">Version</div></div>
+    </div>
+    <div class="caption" data-i18n="h_aboutCaption">Downloads Google Drive folders and files exactly as they are: original names and subfolders, no zip and no splitting into parts. The transfer engine is rclone.</div>
+    <div class="group" style="margin-top:8px">
+      <div class="row"><label>GitHub</label><input type="text" id="repoTxt" readonly><button class="mini" id="bRepo" data-i18n="h_open">Open</button></div>
+      <div class="row"><label data-i18n="h_updates">Updates</label><button class="mini" id="bCheck" style="margin-left:auto" data-i18n="h_checkNow">Check now</button></div>
+    </div>
+    <div class="caption" data-i18n="h_updatesCaption">When a new version comes out on GitHub, a notice shows up at the top of the window.</div>
+    <div class="credit" id="credit">MecDrive</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="alert-bg" id="alertBg"></div>
+<div class="alert" id="alert" role="dialog">
+  <h3 id="alertTitle"></h3>
+  <p id="alertMsg"></p>
+  <div class="list" id="alertList"></div>
+  <div class="alert-btns" id="alertBtns"></div>
+</div>
+
+<script src="i18n.js"></script>
+<script src="i18n-es.js"></script>
+<script src="i18n-fr.js"></script>
+<script src="i18n-de.js"></script>
+<script src="i18n-it.js"></script>
+<script src="i18n-ja.js"></script>
+<script src="i18n-ko.js"></script>
+<script src="i18n-ru.js"></script>
+<script src="i18n-zh.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
